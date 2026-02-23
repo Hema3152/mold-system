@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>글로벌 제조팀 업무 시스템</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f0eb;
+    --bg2: #ede8e2;
+    --surface: #ffffff;
+    --surface2: #faf7f4;
+    --border: #e0d8cf;
+    --border2: #c8bfb4;
+    --accent: #c8622a;
+    --accent-light: #f5e8df;
+    --accent2: #4a7fa5;
+    --accent2-light: #ddeaf3;
+    --accent3: #5a8a5a;
+    --accent3-light: #dff0df;
+    --text: #2a2420;
+    --text2: #5a504a;
+    --text-muted: #9a8f88;
+    --shadow: rgba(60,40,20,0.10);
+    --shadow2: rgba(60,40,20,0.06);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans KR','DM Sans',sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23b8a898' fill-opacity='0.07'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/svg%3E");
+    pointer-events:none; z-index:0;
+  }
+  .container {
+    position:relative; z-index:1;
+    max-width:1000px; margin:0 auto;
+    padding:44px 24px 60px;
+  }
+  .header {
+    display:flex; align-items:flex-end; justify-content:space-between;
+    margin-bottom:44px; padding-bottom:28px;
+    border-bottom:2px solid var(--border); gap:20px; flex-wrap:wrap;
+  }
+  .header-badge {
+    display:inline-flex; align-items:center; gap:7px;
+    background:var(--accent-light); color:var(--accent);
+    font-size:11px; font-family:'DM Sans',sans-serif; font-weight:600;
+    letter-spacing:2px; padding:5px 12px; border-radius:30px;
+    margin-bottom:12px; text-transform:uppercase;
+    border:1px solid rgba(200,98,42,0.2);
+  }
+  .header-badge::before {
+    content:''; width:7px; height:7px; border-radius:50%;
+    background:var(--accent); animation:pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+  .header h1 {
+    font-family:'Bebas Neue',sans-serif;
+    font-size:clamp(30px,5vw,50px);
+    letter-spacing:3px; color:var(--text); line-height:1;
+  }
+  .header h1 em { color:var(--accent); font-style:normal; }
+  .clock-box {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:10px; padding:10px 20px; text-align:center;
+    box-shadow:0 2px 10px var(--shadow2);
+  }
+  .clock-time {
+    font-family:'Bebas Neue',sans-serif; font-size:30px;
+    letter-spacing:3px; color:var(--text); line-height:1;
+  }
+  .clock-date { font-size:11px; color:var(--text-muted); margin-top:3px; letter-spacing:1px; }
+
+  /* Category blocks */
+  .main-category {
+    background:var(--surface); border-radius:12px;
+    box-shadow:0 4px 20px var(--shadow),0 1px 3px var(--shadow2);
+    margin-bottom:16px; overflow:hidden;
+    border:1px solid var(--border);
+    animation:fadeUp 0.45s ease both;
+  }
+  .main-category:nth-child(1){animation-delay:.05s}
+  .main-category:nth-child(2){animation-delay:.12s}
+  .main-category:nth-child(3){animation-delay:.19s}
+  @keyframes fadeUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+
+  .cat-header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:20px 24px; cursor:pointer; user-select:none;
+    border-bottom:1px solid transparent; transition:background 0.2s; gap:12px;
+  }
+  .cat-header:hover { background:var(--surface2); }
+  .main-category.open .cat-header { border-bottom-color:var(--border); }
+  .cat-header-left { display:flex; align-items:center; gap:16px; }
+  .cat-icon-wrap {
+    width:48px; height:48px; border-radius:10px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:22px; flex-shrink:0;
+  }
+
+  /* Themes */
+  .theme-orange .cat-header { border-left:4px solid var(--accent); }
+  .theme-orange .cat-icon-wrap { background:var(--accent-light); }
+  .theme-orange .cat-badge { background:var(--accent-light); color:var(--accent); border-color:rgba(200,98,42,0.25); }
+  .theme-orange .item-card:hover { background:var(--accent-light); }
+  .theme-orange .item-card:hover .item-arrow { color:var(--accent); }
+  .theme-blue .cat-header { border-left:4px solid var(--accent2); }
+  .theme-blue .cat-icon-wrap { background:var(--accent2-light); }
+  .theme-blue .cat-badge { background:var(--accent2-light); color:var(--accent2); border-color:rgba(74,127,165,0.25); }
+  .theme-blue .item-card:hover { background:var(--accent2-light); }
+  .theme-blue .item-card:hover .item-arrow { color:var(--accent2); }
+  .theme-green .cat-header { border-left:4px solid var(--accent3); }
+  .theme-green .cat-icon-wrap { background:var(--accent3-light); }
+  .theme-green .cat-badge { background:var(--accent3-light); color:var(--accent3); border-color:rgba(90,138,90,0.25); }
+  .theme-green .item-card:hover { background:var(--accent3-light); }
+  .theme-green .item-card:hover .item-arrow { color:var(--accent3); }
+  .theme-red .cat-header { border-left:4px solid #c0392b; }
+  .theme-red .cat-icon-wrap { background:#fde8e8; }
+  .theme-red .cat-badge { background:#fde8e8; color:#c0392b; border-color:rgba(192,57,43,0.25); }
+  .theme-red .item-card:hover { background:#fde8e8; }
+  .theme-red .item-card:hover .item-arrow { color:#c0392b; }
+  .theme-purple .cat-header { border-left:4px solid #7c5cbf; }
+  .theme-purple .cat-icon-wrap { background:#ece8f7; }
+  .theme-purple .cat-badge { background:#ece8f7; color:#7c5cbf; border-color:rgba(124,92,191,0.25); }
+  .theme-purple .item-card:hover { background:#ece8f7; }
+  .theme-purple .item-card:hover .item-arrow { color:#7c5cbf; }
+
+  .cat-title { font-family:'DM Sans','Noto Sans KR',sans-serif; font-size:17px; font-weight:600; color:var(--text); }
+  .cat-subtitle { font-size:12px; color:var(--text-muted); margin-top:2px; font-weight:400; }
+  .cat-header-right { display:flex; align-items:center; gap:10px; }
+  .cat-badge { font-size:11px; font-weight:700; padding:4px 11px; border-radius:20px; border:1px solid; font-family:'DM Sans',sans-serif; white-space:nowrap; }
+  .chevron { color:var(--text-muted); font-size:16px; transition:transform 0.3s; }
+  .main-category.open .chevron { transform:rotate(180deg); }
+  .cat-body { display:none; }
+  .main-category.open .cat-body { display:block; }
+
+  .items-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
+  .item-card {
+    display:flex; align-items:center; gap:14px;
+    padding:18px 22px; text-decoration:none; color:inherit; cursor:pointer;
+    border-right:1px solid var(--border); border-bottom:1px solid var(--border);
+    transition:background 0.18s; position:relative; background:var(--surface);
+  }
+  .item-icon-box {
+    width:42px; height:42px; border-radius:8px;
+    background:var(--bg2); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center;
+    font-size:19px; flex-shrink:0;
+  }
+  .item-info { flex:1; }
+  .item-name { font-size:14px; font-weight:600; color:var(--text); line-height:1.3; }
+  .item-desc { font-size:11px; color:var(--text-muted); margin-top:3px; }
+  .item-arrow { font-size:18px; color:var(--border2); transition:color 0.2s,transform 0.2s; }
+  .item-card:hover .item-arrow { transform:translateX(3px); }
+
+  .coming-soon-card {
+    display:flex; align-items:center; justify-content:center;
+    padding:28px; grid-column:1/-1; border-bottom:1px solid var(--border);
+  }
+  .cs-tag {
+    font-size:11px; font-family:'DM Sans',sans-serif; font-weight:600;
+    letter-spacing:2px; text-transform:uppercase; color:var(--text-muted);
+    padding:7px 18px; border:1px dashed var(--border2); border-radius:30px; background:var(--bg2);
+  }
+  .add-item-row {
+    display:flex; align-items:center; gap:8px;
+    padding:12px 22px; color:var(--text-muted); font-size:13px; cursor:pointer;
+    border-top:1px dashed var(--border); transition:all 0.18s;
+    background:var(--surface2); font-family:'DM Sans','Noto Sans KR',sans-serif;
+  }
+  .add-item-row:hover { color:var(--accent); background:var(--accent-light); }
+  .add-cat-btn {
+    display:flex; align-items:center; justify-content:center; gap:9px;
+    width:100%; padding:16px; border:2px dashed var(--border2);
+    border-radius:12px; cursor:pointer; color:var(--text-muted);
+    font-size:14px; font-family:'Noto Sans KR',sans-serif;
+    background:transparent; transition:all 0.2s; margin-top:8px;
+  }
+  .add-cat-btn:hover { border-color:var(--accent); color:var(--accent); background:var(--accent-light); }
+  .footer { text-align:center; margin-top:52px; padding-top:24px; border-top:1px solid var(--border); color:var(--text-muted); font-size:12px; letter-spacing:1px; }
+
+  /* Modal */
+  .modal-overlay {
+    display:none; position:fixed; inset:0;
+    background:rgba(42,36,32,0.45); z-index:200;
+    align-items:center; justify-content:center; backdrop-filter:blur(5px);
+  }
+  .modal-overlay.active { display:flex; }
+  .modal {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:14px; padding:32px; width:460px; max-width:92vw;
+    box-shadow:0 20px 60px rgba(60,40,20,0.2); animation:fadeUp 0.25s ease;
+  }
+  .modal h3 { font-family:'DM Sans',sans-serif; font-size:18px; font-weight:700; margin-bottom:24px; color:var(--text); }
+  .form-group { margin-bottom:15px; }
+  .form-label { font-size:11px; color:var(--text-muted); display:block; margin-bottom:6px; letter-spacing:1px; text-transform:uppercase; font-weight:600; font-family:'DM Sans',sans-serif; }
+  .form-input {
+    width:100%; background:var(--bg); border:1px solid var(--border);
+    color:var(--text); padding:10px 14px; border-radius:8px;
+    font-family:'Noto Sans KR',sans-serif; font-size:14px; outline:none;
+    transition:border-color 0.2s,box-shadow 0.2s;
+  }
+  .form-input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(200,98,42,0.12); }
+  .color-options { display:flex; gap:8px; flex-wrap:wrap; }
+  .color-opt {
+    padding:6px 14px; border-radius:20px; border:2px solid transparent;
+    cursor:pointer; font-size:12px; font-weight:600; font-family:'DM Sans',sans-serif; transition:all 0.15s;
+  }
+  .color-opt.selected { border-color:var(--text); }
+  .color-opt.orange { background:var(--accent-light); color:var(--accent); }
+  .color-opt.blue { background:var(--accent2-light); color:var(--accent2); }
+  .color-opt.green { background:var(--accent3-light); color:var(--accent3); }
+  .color-opt.red { background:#fde8e8; color:#c0392b; }
+  .color-opt.purple { background:#ece8f7; color:#7c5cbf; }
+  .modal-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:24px; }
+  .btn { padding:10px 22px; border-radius:8px; border:none; cursor:pointer; font-family:'Noto Sans KR',sans-serif; font-size:14px; font-weight:600; transition:all 0.15s; }
+  .btn-cancel { background:var(--bg2); color:var(--text2); border:1px solid var(--border); }
+  .btn-cancel:hover { background:var(--border); }
+  .btn-confirm { background:var(--accent); color:#fff; box-shadow:0 2px 8px rgba(200,98,42,0.25); }
+  .btn-confirm:hover { filter:brightness(1.08); }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div>
+      <div class="header-badge">GLOBAL MANUFACTURING TEAM</div>
+      <h1>글로벌 제조팀 <em>업무포털</em></h1>
+    </div>
+    <div class="clock-box">
+      <div class="clock-time" id="time-display">00:00:00</div>
+      <div class="clock-date" id="date-display"></div>
+    </div>
+  </div>
+
+  <div id="categories-container">
+
+    <div class="main-category theme-orange open" data-cat-id="1">
+      <div class="cat-header" onclick="toggleCat(this)">
+        <div class="cat-header-left">
+          <div class="cat-icon-wrap">⚙️</div>
+          <div>
+            <div class="cat-title">글로벌 제조팀 간접 업무</div>
+            <div class="cat-subtitle">Global Manufacturing Indirect Operations</div>
+          </div>
+        </div>
+        <div class="cat-header-right">
+          <span class="cat-badge" id="count-1">3 메뉴</span>
+          <span class="chevron">▾</span>
+        </div>
+      </div>
+      <div class="cat-body">
+        <div class="items-grid" id="items-1">
+          <a class="item-card" href="https://sj-mymachine-web.netlify.app" target="_blank">
+            <div class="item-icon-box">🔧</div>
+            <div class="item-info">
+              <div class="item-name">My Machine 일상점검표</div>
+              <div class="item-desc">설비 일상 점검 기록 시스템</div>
+            </div>
+            <span class="item-arrow">→</span>
+          </a>
+          <a class="item-card" href="https://sj-workreport-wep.netlify.app" target="_blank">
+            <div class="item-icon-box">📋</div>
+            <div class="item-info">
+              <div class="item-name">작업일보 시스템</div>
+              <div class="item-desc">일일 작업 내용 기록 및 관리</div>
+            </div>
+            <span class="item-arrow">→</span>
+          </a>
+          <a class="item-card" href="https://sj-moldproductsearch-wep.netlify.app" target="_blank">
+            <div class="item-icon-box">🔍</div>
+            <div class="item-info">
+              <div class="item-name">제품 및 금형번호 검색</div>
+              <div class="item-desc">제품명 및 금형번호 통합 검색</div>
+            </div>
+            <span class="item-arrow">→</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer"><p>글로벌 제조팀 업무 포털 · Global Manufacturing Team Portal v1.0</p></div>
+</div><script>
+  function updateClock() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2,'0');
+    document.getElementById('time-display').textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    const days = ['일','월','화','수','목','금','토'];
+    document.getElementById('date-display').textContent = `${now.getFullYear()}.${pad(now.getMonth()+1)}.${pad(now.getDate())} (${days[now.getDay()]})`;
+  }
+  updateClock(); setInterval(updateClock, 1000);
+
+  function toggleCat(h) { h.closest('.main-category').classList.toggle('open'); }

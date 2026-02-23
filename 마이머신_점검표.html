@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>My Machine 일상점검표</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Noto Sans KR', sans-serif; background: #FFF8F3; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+@keyframes popIn  { from{opacity:0;transform:scale(.92)} to{opacity:1;transform:scale(1)} }
+@keyframes spin   { to{transform:rotate(360deg)} }
+@media print { .no-print{display:none!important} .print-card{break-inside:avoid} body{background:white} }
+</style>
+</head>
+<body>
+<div id="root">
+  <div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#E8612A;font-size:15px;font-family:'Noto Sans KR',sans-serif;">
+    ⏳ 로딩 중...
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+// Firebase 초기화
+firebase.initializeApp({
+  apiKey: "AIzaSyD6Bel-8w_33yFAK3qQPOR0Kayo3G9ob_Q",
+  authDomain: "mymachine-129d9.firebaseapp.com",
+  projectId: "mymachine-129d9",
+  storageBucket: "mymachine-129d9.firebasestorage.app",
+  messagingSenderId: "1079678631787",
+  appId: "1:1079678631787:web:1131650dd5ef5e05f7962e"
+});
+const db = firebase.firestore();
+
+const C = {
+  bg:"#FFF8F3", bg2:"#FFF1E8",
+  border:"#FFD9C0", border2:"#FFE8D6",
+  primary:"#E8612A", primary2:"#FF8C5A", primaryLight:"#FFF0E8",
+  text:"#2D1A0E", text2:"#7A5840", text3:"#B89070",
+  green:"#2DB87A", greenLight:"#E8FBF2", greenBorder:"#A0E8C8",
+  red:"#E84040", redLight:"#FFF0F0", redBorder:"#FFBBBB",
+  shadow:"0 2px 16px rgba(232,97,42,.10)",
+  shadow2:"0 4px 24px rgba(232,97,42,.18)",
+};
+
+const CHECK_ITEMS = [
+  {id:1, category:"정리",  text:"설비주위에 물건, 전선 정리는 되어 있는가?"},
+  {id:2, category:"정리",  text:"작업대는 정리가 되어 있는가?"},
+  {id:3, category:"정돈",  text:"작업지도서 등 현장부착물 잘 되어 있는가?"},
+  {id:4, category:"정돈",  text:"작업대는 작업하기 편하게 정돈 되어 있는가?"},
+  {id:5, category:"청소",  text:"설비 점검 및 주변청소는 잘 되어 있는가?"},
+  {id:6, category:"청소",  text:"바닥에 기름이나 물은 청소 되었는가?"},
+  {id:7, category:"청결",  text:"오일 누수 및 파손 될 결함은 없는가?"},
+  {id:8, category:"청결",  text:"각종 유류는 눈으로 보는 관리가 되고 있는가?"},
+  {id:9, category:"습관화",text:"작업자의 작업복 및 안전복장은 갖추었는가?"},
+  {id:10,category:"습관화",text:"게시물은 잘 관리되고 있는가?"},
+];
+
+const CAT_COLORS = {
+  정리:  {bg:"#FFF3E0",border:"#FFAB40",text:"#E65100"},
+  정돈:  {bg:"#FFF8E1",border:"#FFD740",text:"#F57F17"},
+  청소:  {bg:"#E0F7FA",border:"#26C6DA",text:"#00838F"},
+  청결:  {bg:"#E3F2FD",border:"#42A5F5",text:"#1565C0"},
+  습관화:{bg:"#F1F8E9",border:"#8BC34A",text:"#33691E"},
+};
+
+function compressImage(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const ratio = Math.min(1, 900 / img.width);
+      const c = document.createElement("canvas");
+      c.width = img.width * ratio;
+      c.height = img.height * ratio;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.72));
+    };
+    img.src = url;
+  });
+}
+
+function Spinner({ size = 32, color = C.primary }) {
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: "50%",
+      border: `3px solid ${color}30`, borderTop: `3px solid ${color}`,
+      animation: "spin .8s linear infinite", flexShrink: 0
+    }} />
+  );
+}
+
+// ── 작업자 화면 ──────────────────────────────────────────────
+function WorkerView({ onSubmit }) {
+  const [machineNo,    setMachineNo]    = useState("");
+  const [workerName,   setWorkerName]   = useState("");
+  const [checks,       setChecks]       = useState({});
+  const [photo,        setPhoto]        = useState(null);
+  const [photoPreview, setPhotoPreview] = useState(null);
+  const [submitting,   setSubmitting]   = useState(false);
+  const [submitted,    setSubmitted]    = useState(false);
+  const [step,         setStep]         = useState(1);
+  const fileRef = useRef();
+
+  const allChecked   = CHECK_ITEMS.every(i => checks[i.id] !== undefined);
+  const checkedCount = Object.keys(checks).length;
+
+  const handleCheck = (id, val) => setChecks(p => ({ ...p, [id]: val }));
+
+  const handlePhoto = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setPhoto(file);
+    setPhotoPreview(await compressImage(file));
+  };
+
+  const handleSubmit = async () => {
+    if (!machineNo || !workerName || !allChecked || !photo) return;
+    setSubmitting(true);
+    try {
+      const record = {
+        id: Date.now().toString(),
+        machineNo, workerName, checks,
+        photo: photoPreview,
+        timestamp: new Date().toLocaleString("ko-KR"),
+        date: new Date().toLocaleDateString("ko-KR"),
+        createdAt: Date.now(),
+      };
+      await db.collection("inspections").doc(record.id).set(record);
+      onSubmit(record);
+      setSubmitted(true);
+    } catch (e) {
+      alert("❌ 저장 오류: " + e.message);
+    }
+    setSubmitting(false);
+  };
+
+  const reset = () => {
+    setSubmitted(false); setMachineNo(""); setWorkerName("");
+    setChecks({}); setPhoto(null); setPhotoPreview(null); setStep(1);
+  };
+
+  if (submitted) return (
+    <div style={{ display:"flex", flexDirection:"column", alignItems:"center",
+      justifyContent:"center", minHeight:"100vh", background:C.bg,
+      gap:20, padding:32, animation:"fadeUp .35s ease" }}>
+      <div style={{ width:90, height:90, borderRadius:"50%",
+        background:"linear-gradient(135deg,#2DB87A,#1DA060)",
+        display:"flex", alignItems:"center", justifyContent:"center",
+        fontSize:42, boxShadow:"0 8px 32px rgba(45,184,122,.35)" }}>✓</div>
+      <div style={{ textAlign:"center" }}>
+        <p style={{ color:C.green, fontSize:24, fontWeight:800, margin:0 }}>점검 완료!</p>
+        <p style={{ color:C.text2, fontSize:15, margin:"8px 0 0" }}>{machineNo}호기 · {workerName} 님</p>
+        <p style={{ color:C.text3, fontSize:13, margin:"4px 0 0" }}>☁️ 서버에 성공적으로 전송되었습니다</p>
+      </div>
+      <button onClick={reset} style={{ marginTop:12, padding:"13px 36px", borderRadius:12,
+        background:"white", border:`2px solid ${C.primary}`, color:C.primary,
+        fontSize:15, cursor:"pointer", fontWeight:700, boxShadow:C.shadow }}>
+        다시 점검하기
+      </button>
+    </div>
+  );
+
+  return (
+    <div style={{ minHeight:"100vh", background:C.bg, paddingBottom:100 }}>
+      {/* 헤더 */}
+      <div style={{ background:`linear-gradient(135deg,${C.primary},${C.primary2})`,
+        padding:"20px 20px 18px", boxShadow:"0 4px 20px rgba(232,97,42,.3)" }}>
+        <div style={{ display:"flex", alignItems:"center", gap:12 }}>
+          <div style={{ width:40, height:40, borderRadius:10, background:"rgba(255,255,255,.25)",
+            display:"flex", alignItems:"center", justifyContent:"center", fontSize:22 }}>⚙</div>
+          <div>
+            <p style={{ color:"rgba(255,255,255,.75)", fontSize:11, margin:0, letterSpacing:3 }}>MY MACHINE</p>
+            <p style={{ color:"#FFF", fontSize:20, margin:0, fontWeight:800 }}>일상점검표</p>
+          </div>
+        </div>
+        <div style={{ display:"flex", gap:6, marginTop:18 }}>
+          {[1,2,3].map(s => (
+            <div key={s} style={{ flex:1, height:5, borderRadius:3,
+              background: step>=s ? "rgba(255,255,255,.9)" : "rgba(255,255,255,.25)",
+              transition:"background .3s" }} />
+          ))}
+        </div>
+        <p style={{ color:"rgba(255,255,255,.8)", fontSize:12, margin:"8px 0 0" }}>
+          {step===1 ? "1단계: 기본 정보 입력" : step===2 ? "2단계: 점검 항목 확인" : "3단계: 사진 첨부 및 제출"}
+        </p>
+      </div>
+
+      <div style={{ padding:"20px 16px" }}>
+        {/* STEP 1 */}
+        {step === 1 && (
+          <div style={{ animation:"fadeUp .3s ease" }}>
+            <p style={{ color:C.text, fontSize:15, fontWeight:700, marginBottom:20 }}>
+              사출기 번호와 이름을 입력해주세요
+            </p>
+            {[
+              { label:"사출기 호기 번호", val:machineNo, set:setMachineNo, ph:"예) 1, 2, 3...", size:22, weight:800 },
+              { label:"작업자 이름",       val:workerName, set:setWorkerName, ph:"이름을 입력하세요", size:16, weight:600 }
+            ].map(f => (
+              <div key={f.label} style={{ marginBottom:16 }}>
+                <label style={{ color:C.text3, fontSize:12, display:"block", marginBottom:6, fontWeight:600 }}>{f.label}</label>
+                <input type="text" value={f.val} onChange={e => f.set(e.target.value)} placeholder={f.ph}
+                  style={{ width:"100%", padding:"14px 16px", borderRadius:12, background:"#FFF",
+                    border:`2px solid ${f.val ? C.primary : C.border}`,
+                    color:C.text, fontSize:f.size, fontWeight:f.weight,
+                    fontFamily:"'Noto Sans KR',sans-serif", outline:"none", transition:"border .2s",
+                    boxShadow: f.val ? `0 0 0 4px ${C.primaryLight}` : "none" }} />
+              </div>
+            ))}
+            <button disabled={!machineNo || !workerName} onClick={() => setStep(2)}
+              style={{ width:"100%", padding:16, borderRadius:14, marginTop:16, border:"none",
+                background: machineNo&&workerName ? `linear-gradient(135deg,${C.primary},${C.primary2})` : C.border2,
+                color: machineNo&&workerName ? "#FFF" : C.text3,
+                fontSize:16, fontWeight:700, cursor: machineNo&&workerName ? "pointer" : "default",
+                fontFamily:"'Noto Sans KR',sans-serif",
+                boxShadow: machineNo&&workerName ? C.shadow2 : "none", transition:"all .2s" }}>
+              점검 시작 →
+            </button>
+          </div>
+        )}
+
+        {/* STEP 2 */}
+        {step === 2 && (
+          <div style={{ animation:"fadeUp .3s ease" }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16 }}>
+              <div>
+                <p style={{ color:C.text, fontSize:15, fontWeight:700, margin:0 }}>점검 항목 확인</p>
+                <p style={{ color:C.text3, fontSize:12, margin:"4px 0 0" }}>{checkedCount} / {CHECK_ITEMS.length} 완료</p>
+              </div>
+              <div style={{ background:C.primaryLight, border:`1.5px solid ${C.primary}`, borderRadius:8, padding:"5px 14px" }}>
+                <span style={{ color:C.primary, fontSize:14, fontWeight:800 }}>{machineNo}호기</span>
+              </div>
+            </div>
+            <div style={{ background:C.border2, borderRadius:4, height:7, marginBottom:20, overflow:"hidden" }}>
+              <div style={{ width:`${(checkedCount/CHECK_ITEMS.length)*100}%`, height:"100%",
+                background:`linear-gradient(90deg,${C.primary},${C.primary2})`,
+                transition:"width .4s ease", borderRadius:4 }} />
+            </div>
+
+            {[...new Set(CHECK_ITEMS.map(i => i.category))].map(cat => (
+              <div key={cat} style={{ marginBottom:20 }}>
+                <div style={{ marginBottom:10 }}>
+                  <span style={{ display:"inline-block", background:CAT_COLORS[cat].bg,
+                    border:`1.5px solid ${CAT_COLORS[cat].border}`, borderRadius:6, padding:"3px 10px",
+                    color:CAT_COLORS[cat].text, fontSize:12, fontWeight:700 }}>{cat}</span>
+                </div>
+                {CHECK_ITEMS.filter(i => i.category === cat).map(item => {
+                  const val = checks[item.id];
+                  return (
+                    <div key={item.id} style={{ background:"#FFF", borderRadius:12, padding:"14px 16px", marginBottom:8,
+                      border:`1.5px solid ${val===true ? C.greenBorder : val===false ? C.redBorder : C.border}`,
+                      boxShadow:C.shadow, transition:"border .2s" }}>
+                      <p style={{ color:C.text, fontSize:13, margin:"0 0 12px", lineHeight:1.6 }}>
+                        <span style={{ color:C.text3, marginRight:6, fontSize:11, fontWeight:700 }}>{String(item.id).padStart(2,"0")}</span>
+                        {item.text}
+                      </p>
+                      <div style={{ display:"flex", gap:8 }}>
+                        {[
+                          { label:"○ 양호", v:true,  on:C.green, onBg:C.greenLight, onBorder:C.greenBorder },
+                          { label:"× 미흡", v:false, on:C.red,   onBg:C.redLight,   onBorder:C.redBorder }
+                        ].map(btn => (
+                          <button key={btn.label} onClick={() => handleCheck(item.id, btn.v)}
+                            style={{ flex:1, padding:11, borderRadius:9,
+                              background: val===btn.v ? btn.onBg : "#F9F5F2",
+                              border:`1.5px solid ${val===btn.v ? btn.on : C.border}`,
+                              color: val===btn.v ? btn.on : C.text3,
+                              fontSize:13, fontWeight:700, cursor:"pointer",
+                              fontFamily:"'Noto Sans KR',sans-serif", transition:"all .15s" }}>
+                            {btn.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+            <div style={{ display:"flex", gap:10, marginTop:8 }}>
+              <button onClick={() => setStep(1)}
+                style={{ flex:1, padding:14, borderRadius:12, background:"#FFF",
+                  border:`1.5px solid ${C.border}`, color:C.text2, fontSize:15, cursor:"pointer",
+                  fontFamily:"'Noto Sans KR',sans-serif" }}>← 이전</button>
+              <button disabled={!allChecked} onClick={() => setStep(3)}
+                style={{ flex:2, padding:14, borderRadius:12, border:"none",
+                  background: allChecked ? `linear-gradient(135deg,${C.primary},${C.primary2})` : C.border2,
+                  color: allChecked ? "#FFF" : C.text3, fontSize:15, fontWeight:700,
+                  cursor: allChecked ? "pointer" : "default",
+                  fontFamily:"'Noto Sans KR',sans-serif", boxShadow: allChecked ? C.shadow2 : "none" }}>
+                사진 첨부 →
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 3 */}
+        {step === 3 && (
+          <div style={{ animation:"fadeUp .3s ease" }}>
+            <p style={{ color:C.text, fontSize:15, fontWeight:700, marginBottom:6 }}>점검 완료 사진을 첨부해주세요</p>
+            <p style={{ color:C.text3, fontSize:13, marginBottom:20 }}>점검을 진행한 설비 사진 1장을 선택해주세요</p>
+            <div style={{ background:"#FFF", borderRadius:12, padding:16, marginBottom:20,
+              border:`1px solid ${C.border}`, boxShadow:C.shadow }}>
+              {[
+                { label:"사출기", value:`${machineNo}호기`, color:C.primary },
+                { label:"작업자", value:workerName,          color:C.text },
+                { label:"양호",   value:`${Object.values(checks).filter(v=>v).length}건`,  color:C.green },
+                { label:"미흡",   value:`${Object.values(checks).filter(v=>!v).length}건`, color:C.red },
+              ].map((row, i, arr) => (
+                <div key={row.label} style={{ display:"flex", justifyContent:"space-between",
+                  padding:"9px 0", borderBottom: i<arr.length-1 ? `1px solid ${C.border2}` : "none" }}>
+                  <span style={{ color:C.text3, fontSize:13 }}>{row.label}</span>
+                  <span style={{ color:row.color, fontWeight:700, fontSize:14 }}>{row.value}</span>
+                </div>
+              ))}
+            </div>
+            <input ref={fileRef} type="file" accept="image/*" capture="environment"
+              onChange={handlePhoto} style={{ display:"none" }} />
+            <div onClick={() => fileRef.current.click()} style={{
+              borderRadius:14, border:`2px dashed ${photoPreview ? C.primary : C.border}`,
+              background: photoPreview ? "#FFF" : C.bg2, cursor:"pointer", overflow:"hidden",
+              marginBottom:24, minHeight:200, display:"flex", alignItems:"center", justifyContent:"center",
+              transition:"border .2s", boxShadow: photoPreview ? C.shadow2 : "none" }}>
+              {photoPreview
+                ? <img src={photoPreview} alt="점검사진" style={{ width:"100%", maxHeight:300, objectFit:"cover" }} />
+                : <div style={{ textAlign:"center", padding:36 }}>
+                    <div style={{ fontSize:44, marginBottom:10 }}>📷</div>
+                    <p style={{ color:C.text2, fontSize:14, margin:0, fontWeight:600 }}>탭하여 사진 촬영 / 선택</p>
+                    <p style={{ color:C.text3, fontSize:12, margin:"4px 0 0" }}>JPG, PNG 등 이미지 파일</p>
+                  </div>
+              }
+            </div>
+            <div style={{ display:"flex", gap:10 }}>
+              <button onClick={() => setStep(2)}
+                style={{ flex:1, padding:14, borderRadius:12, background:"#FFF",
+                  border:`1.5px solid ${C.border}`, color:C.text2, fontSize:15, cursor:"pointer",
+                  fontFamily:"'Noto Sans KR',sans-serif" }}>← 이전</button>
+              <button disabled={!photo || submitting} onClick={handleSubmit}
+                style={{ flex:2, padding:14, borderRadius:12, border:"none",
+                  display:"flex", alignItems:"center", justifyContent:"center", gap:10,
+                  background: photo&&!submitting ? `linear-gradient(135deg,${C.primary},${C.primary2})` : C.border2,
+                  color: photo&&!submitting ? "#FFF" : C.text3,
+                  fontSize:15, fontWeight:700, cursor: photo&&!submitting ? "pointer" : "default",
+                  fontFamily:"'Noto Sans KR',sans-serif", boxShadow: photo&&!submitting ? C.shadow2 : "none" }}>
+                {submitting && <Spinner size={20} color="#FFF" />}
+                {submitting ? "서버에 전송 중..." : "☁️ 점검 제출"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── 담당자 화면 ──────────────────────────────────────────────
+function ManagerView({ onBack }) {
+  const [records,       setRecords]      = useState([]);
+  const [loading,       setLoading]      = useState(true);
+  const [selected,      setSelected]     = useState(null);
+  const [filterDate,    setFilterDate]   = useState("");
+  const [checkedIds,    setCheckedIds]   = useState(new Set());
+  const [confirmDelete, setConfirmDelete]= useState(false);
+  const [toastMsg,      setToastMsg]     = useState("");
+  const today = new Date().toLocaleDateString("ko-KR");
+
+  useEffect(() => {
+    const unsub = db.collection("inspections")
+      .orderBy("createdAt", "desc")
+      .onSnapshot(
+        snap => { setRecords(snap.docs.map(d => d.data())); setLoading(false); },
+        err  => { console.error(err); setLoading(false); }
+      );
+    return () => unsub();
+  }, []);
+
+  const filtered  = records.filter(r => filterDate ? r.date === filterDate : r.date === today);
+  const failCount = r => Object.values(r.checks).filter(v => !v).length;
+  const passCount = r => Object.values(r.checks).filter(v =>  v).length;
+  const toggleOne = id => setCheckedIds(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggleAll = () => setCheckedIds(checkedIds.size === filtered.length ? new Set() : new Set(filtered.map(r => r.id)));
+  const notify    = msg => { setToastMsg(msg); setTimeout(() => setToastMsg(""), 2800); };
+
+  const handleDelete = async () => {
+    const cnt = checkedIds.size;
+    try {
+      const batch = db.batch();
+      [...checkedIds].forEach(id => batch.delete(db.collection("inspections").doc(id)));
+      await batch.commit();
+      setCheckedIds(new Set()); setConfirmDelete(false);
+      notify(`🗑 ${cnt}건이 삭제되었습니다`);
+    } catch (e) { alert("삭제 오류: " + e.message); }
+  };
+
+  const handleSaveCSV = () => {
+    const sel = records.filter(r => checkedIds.has(r.id));
+    let rows = "\uFEFF사출기,작업자,일시,양호,미흡\n";
+    sel.forEach(r => { rows += `${r.machineNo}호기,${r.workerName},${r.timestamp},${passCount(r)}건,${failCount(r)}건\n`; });
+    const blob = new Blob([rows], { type:"text/csv;charset=utf-8" });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement("a");
+    a.href = url; a.download = `마이머신_점검_${today.replace(/\./g,"")}.csv`; a.click();
+    URL.revokeObjectURL(url);
+    notify(`💾 ${sel.length}건이 저장되었습니다`);
+  };
+
+  return (
+    <div style={{ minHeight:"100vh", background:C.bg }}>
+      {toastMsg && (
+        <div style={{ position:"fixed", bottom:80, left:"50%", transform:"translateX(-50%)",
+          background:C.text, color:"#FFF", padding:"12px 24px", borderRadius:24,
+          fontSize:13, fontWeight:600, zIndex:9999, boxShadow:C.shadow2, whiteSpace:"nowrap" }}>
+          {toastMsg}
+        </div>
+      )}
+      {confirmDelete && (
+        <div style={{ position:"fixed", inset:0, background:"rgba(45,26,14,.45)",
+          display:"flex", alignItems:"center", justifyContent:"center", zIndex:9998, padding:20 }}>
+          <div style={{ background:"#FFF", borderRadius:20, padding:32, maxWidth:320, width:"100%",
+            boxShadow:"0 20px 60px rgba(0,0,0,.2)", animation:"popIn .2s ease" }}>
+            <div style={{ fontSize:40, textAlign:"center", marginBottom:14 }}>🗑</div>
+            <p style={{ color:C.text, fontSize:16, fontWeight:700, textAlign:"center", margin:"0 0 8px" }}>
+              선택한 {checkedIds.size}건을 삭제할까요?
+            </p>
+            <p style={{ color:C.text3, fontSize:13, textAlign:"center", margin:"0 0 24px" }}>삭제된 데이터는 복구할 수 없습니다</p>
+            <div style={{ display:"flex", gap:10 }}>
+              <button onClick={() => setConfirmDelete(false)}
+                style={{ flex:1, padding:13, borderRadius:10, background:"#FFF",
+                  border:`1.5px solid ${C.border}`, color:C.text2, fontSize:14, cursor:"pointer",
+                  fontFamily:"'Noto Sans KR',sans-serif" }}>취소</button>
+              <button onClick={handleDelete}
+                style={{ flex:1, padding:13, borderRadius:10, background:C.red,
+                  border:"none", color:"#FFF", fontSize:14, fontWeight:700, cursor:"pointer",
+                  fontFamily:"'Noto Sans KR',sans-serif" }}>삭제 확인</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 헤더 */}
+      <div className="no-print" style={{ background:`linear-gradient(135deg,${C.primary},${C.primary2})`,
+        padding:"16px 20px", boxShadow:"0 4px 20px rgba(232,97,42,.3)" }}>
+        <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:10 }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+            <button onClick={onBack} style={{ background:"rgba(255,255,255,.2)", border:"none",
+              borderRadius:8, color:"#FFF", fontSize:18, cursor:"pointer", padding:"4px 10px" }}>←</button>
+            <div>
+              <p style={{ color:"rgba(255,255,255,.75)", fontSize:10, margin:0, letterSpacing:2 }}>MANAGER</p>
+              <p style={{ color:"#FFF", fontSize:17, fontWeight:800, margin:0 }}>점검 결과 현황</p>
+            </div>
+          </div>
+          <div style={{ display:"flex", gap:8, alignItems:"center" }}>
+            <input type="date" onChange={e => {
+              if (!e.target.value) { setFilterDate(""); return; }
+              setFilterDate(new Date(e.target.value).toLocaleDateString("ko-KR"));
+            }} style={{ background:"rgba(255,255,255,.95)", border:"none", borderRadius:8,
+              color:C.text, padding:"7px 10px", fontSize:12, fontFamily:"'Noto Sans KR',sans-serif" }} />
+            <button onClick={() => window.print()}
+              style={{ background:"rgba(255,255,255,.2)", border:"1.5px solid rgba(255,255,255,.5)",
+                borderRadius:8, color:"#FFF", padding:"7px 12px", fontSize:12, fontWeight:700,
+                cursor:"pointer", fontFamily:"'Noto Sans KR',sans-serif" }}>🖨 인쇄</button>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ padding:16 }}>
+        {loading && (
+          <div style={{ display:"flex", flexDirection:"column", alignItems:"center", padding:"60px 0", gap:16 }}>
+            <Spinner size={40} />
+            <p style={{ color:C.text3, fontSize:13 }}>데이터를 불러오는 중...</p>
+          </div>
+        )}
+        {!loading && <>
+          {/* 통계 */}
+          <div className="no-print" style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:10, marginBottom:16 }}>
+            {[
+              { label:"총 점검",  value:filtered.length, color:C.primary, bg:C.primaryLight, icon:"📋" },
+              { label:"이상없음", value:filtered.filter(r=>failCount(r)===0).length, color:C.green, bg:C.greenLight, icon:"✅" },
+              { label:"미흡항목", value:filtered.reduce((a,r)=>a+failCount(r),0), color:C.red, bg:C.redLight, icon:"⚠️" },
+            ].map(s => (
+              <div key={s.label} style={{ background:s.bg, borderRadius:12, padding:"14px 12px",
+                textAlign:"center", border:`1.5px solid ${s.color}40`, boxShadow:C.shadow }}>
+                <div style={{ fontSize:20, marginBottom:4 }}>{s.icon}</div>
+                <div style={{ color:s.color, fontSize:24, fontWeight:800 }}>{s.value}</div>
+                <div style={{ color:C.text3, fontSize:11, fontWeight:600 }}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* 선택 툴바 */}
+          {filtered.length > 0 && (
+            <div className="no-print" style={{ background:"#FFF", borderRadius:12, padding:"12px 16px",
+              marginBottom:16, border:`1.5px solid ${checkedIds.size>0 ? C.primary : C.border}`,
+              boxShadow:C.shadow, display:"flex", alignItems:"center",
+              justifyContent:"space-between", flexWrap:"wrap", gap:8 }}>
+              <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                <div onClick={toggleAll} style={{ width:22, height:22, borderRadius:6,
+                  background: checkedIds.size===filtered.length ? C.primary : "#FFF",
+                  border:`2px solid ${checkedIds.size===filtered.length ? C.primary : C.border}`,
+                  display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}>
+                  {checkedIds.size === filtered.length && <span style={{ color:"#FFF", fontSize:12 }}>✓</span>}
+                </div>
+                <span style={{ color:C.text2, fontSize:13, fontWeight:600, cursor:"pointer" }} onClick={toggleAll}>전체 선택</span>
+                {checkedIds.size > 0 && (
+                  <span style={{ background:C.primaryLight, color:C.primary,
+                    borderRadius:12, padding:"3px 10px", fontSize:12, fontWeight:700 }}>
+                    {checkedIds.size}개 선택됨
+                  </span>
+                )}
+              </div>
+              <div style={{ display:"flex", gap:8 }}>
+                <button disabled={checkedIds.size===0} onClick={handleSaveCSV}
+                  style={{ padding:"8px 16px", borderRadius:8,
+                    background:checkedIds.size>0 ? C.greenLight : C.bg2,
+                    border:`1.5px solid ${checkedIds.size>0 ? C.green : C.border}`,
+                    color:checkedIds.size>0 ? C.green : C.text3,
+                    fontSize:13, fontWeight:700, cursor:checkedIds.size>0 ? "pointer" : "default",
+                    fontFamily:"'Noto Sans KR',sans-serif" }}>💾 CSV 저장</button>
+                <button disabled={checkedIds.size===0} onClick={() => setConfirmDelete(true)}
+                  style={{ padding:"8px 16px", borderRadius:8,
+                    background:checkedIds.size>0 ? C.redLight : C.bg2,
+                    border:`1.5px solid ${checkedIds.size>0 ? C.red : C.border}`,
+                    color:checkedIds.size>0 ? C.red : C.text3,
+                    fontSize:13, fontWeight:700, cursor:checkedIds.size>0 ? "pointer" : "default",
+                    fontFamily:"'Noto Sans KR',sans-serif" }}>🗑 삭제</button>
+              </div>
+            </div>
+          )}
+
+          {filtered.length === 0
+            ? <div style={{ textAlign:"center", padding:"60px 0" }}>
+                <div style={{ fontSize:52, marginBottom:16 }}>📭</div>
+                <p style={{ color:C.text3, fontSize:14 }}>
+                  {records.length === 0 ? "아직 제출된 점검표가 없습니다" : "해당 날짜의 점검 기록이 없습니다"}
+                </p>
+              </div>
+            : <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))", gap:16 }}>
+                {filtered.map(r => {
+                  const isChecked = checkedIds.has(r.id);
+                  const fail = failCount(r);
+                  return (
+                    <div key={r.id} className="print-card" style={{ background:"#FFF", borderRadius:16,
+                      border:`2px solid ${isChecked ? C.primary : fail>0 ? C.redBorder : C.greenBorder}`,
+                      overflow:"hidden",
+                      boxShadow: isChecked ? "0 4px 20px rgba(232,97,42,.2)" : C.shadow,
+                      transition:"border .15s" }}>
+                      <div style={{
+                        background: fail>0 ? "linear-gradient(135deg,#FFF5F5,#FFEAEA)" : "linear-gradient(135deg,#F0FBF6,#E4F8EE)",
+                        padding:"14px 16px", display:"flex", alignItems:"center", justifyContent:"space-between",
+                        borderBottom:`1px solid ${fail>0 ? C.redBorder : C.greenBorder}` }}>
+                        <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                          <div className="no-print" onClick={() => toggleOne(r.id)} style={{ width:22, height:22, borderRadius:6,
+                            background: isChecked ? C.primary : "#FFF",
+                            border:`2px solid ${isChecked ? C.primary : C.border}`,
+                            display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer" }}>
+                            {isChecked && <span style={{ color:"#FFF", fontSize:13 }}>✓</span>}
+                          </div>
+                          <div style={{ width:42, height:42, borderRadius:10,
+                            background:`linear-gradient(135deg,${C.primary},${C.primary2})`,
+                            display:"flex", alignItems:"center", justifyContent:"center",
+                            fontSize:16, fontWeight:800, color:"#FFF", flexShrink:0 }}>{r.machineNo}</div>
+                          <div>
+                            <p style={{ color:C.text, fontWeight:800, fontSize:15, margin:0 }}>{r.machineNo}호기</p>
+                            <p style={{ color:C.text3, fontSize:11, margin:"2px 0 0" }}>{r.workerName} · {r.timestamp}</p>
+                          </div>
+                        </div>
+                        {fail > 0
+                          ? <span style={{ background:C.redLight, border:`1px solid ${C.redBorder}`, color:C.red, borderRadius:6, padding:"4px 9px", fontSize:11, fontWeight:700 }}>미흡 {fail}</span>
+                          : <span style={{ background:C.greenLight, border:`1px solid ${C.greenBorder}`, color:C.green, borderRadius:6, padding:"4px 9px", fontSize:11, fontWeight:700 }}>이상없음</span>
+                        }
+                      </div>
+                      {r.photo && (
+                        <div style={{ position:"relative" }}>
+                          <img src={r.photo} alt="점검사진" style={{ width:"100%", height:190, objectFit:"cover", display:"block" }} />
+                          <div style={{ position:"absolute", bottom:8, right:8, background:"rgba(0,0,0,.5)", borderRadius:6, padding:"3px 8px" }}>
+                            <span style={{ color:"#FFF", fontSize:10 }}>📸 점검 사진</span>
+                          </div>
+                        </div>
+                      )}
+                      <div style={{ padding:"12px 16px" }}>
+                        <div style={{ display:"flex", flexWrap:"wrap", gap:5, marginBottom:10 }}>
+                          {CHECK_ITEMS.map(item => (
+                            <div key={item.id} style={{ width:26, height:26, borderRadius:7,
+                              background: r.checks[item.id] ? C.greenLight : C.redLight,
+                              border:`1.5px solid ${r.checks[item.id] ? C.green : C.red}`,
+                              display:"flex", alignItems:"center", justifyContent:"center",
+                              fontSize:10, color: r.checks[item.id] ? C.green : C.red, fontWeight:800 }}>
+                              {item.id}
+                            </div>
+                          ))}
+                        </div>
+                        {fail > 0 && (
+                          <div style={{ background:C.redLight, borderRadius:8, padding:"8px 12px",
+                            border:`1px solid ${C.redBorder}`, marginBottom:10 }}>
+                            <p style={{ color:C.red, fontSize:11, fontWeight:700, margin:"0 0 4px" }}>⚠ 미흡 항목</p>
+                            {CHECK_ITEMS.filter(item => r.checks[item.id] === false).map(item => (
+                              <p key={item.id} style={{ color:"#C44", fontSize:11, margin:"2px 0" }}>· {item.text}</p>
+                            ))}
+                          </div>
+                        )}
+                        <button className="no-print"
+                          onClick={() => setSelected(selected?.id === r.id ? null : r)}
+                          style={{ width:"100%", padding:9, borderRadius:8, background:C.bg,
+                            border:`1px solid ${C.border}`, color:C.text2, fontSize:12, cursor:"pointer",
+                            fontFamily:"'Noto Sans KR',sans-serif", fontWeight:600 }}>
+                          {selected?.id === r.id ? "▲ 접기" : "▼ 전체 항목 보기"}
+                        </button>
+                        {selected?.id === r.id && (
+                          <div style={{ marginTop:10 }}>
+                            {CHECK_ITEMS.map(item => (
+                              <div key={item.id} style={{ display:"flex", alignItems:"center",
+                                justifyContent:"space-between", padding:"7px 0",
+                                borderBottom:`1px solid ${C.border2}` }}>
+                                <span style={{ color:C.text2, fontSize:11, flex:1 }}>
+                                  <span style={{ color:C.text3, marginRight:5, fontWeight:700 }}>{String(item.id).padStart(2,"0")}</span>
+                                  {item.text}
+                                </span>
+                                <span style={{ color: r.checks[item.id] ? C.green : C.red,
+                                  fontSize:11, fontWeight:700, marginLeft:8, flexShrink:0 }}>
+                                  {r.checks[item.id] ? "○ 양호" : "× 미흡"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+          }
+        </>}
+      </div>
+    </div>
+  );
+}
+
+// ── 루트 ─────────────────────────────────────────────────────
+function App() {
+  const [mode, setMode] = useState("worker");
+  return mode === "manager"
+    ? <ManagerView onBack={() => setMode("worker")} />
+    : (
+      <div>
+        <div style={{ position:"fixed", top:12, right:12, zIndex:999 }}>
+          <button onClick={() => setMode("manager")} style={{
+            background:"#FFF", border:`1.5px solid ${C.primary}`, borderRadius:20,
+            color:C.primary, padding:"7px 16px", fontSize:12, cursor:"pointer",
+            fontFamily:"'Noto Sans KR',sans-serif", fontWeight:700, boxShadow:C.shadow }}>
+            담당자 보기
+          </button>
+        </div>
+        <WorkerView onSubmit={() => {}} />
+      </div>
+    );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
